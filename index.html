@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Big O 極速底池計算器</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-active: #172554;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: env(safe-area-inset-top) 12px calc(195px + env(safe-area-inset-bottom)) 12px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 15px;
+      user-select: none;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0 12px 0;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+    .title { font-size: 18px; font-weight: 800; letter-spacing: 0.5px; }
+    .header-actions { display: flex; gap: 6px; }
+    .btn-sm {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-sm:disabled { opacity: 0.4; }
+    .btn-sm.danger { color: #fca5a5; border-color: #7f1d1d; }
+
+    /* 三階段盲注 */
+    .blinds-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .blind-btn {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      color: var(--muted);
+      padding: 8px 4px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+      cursor: pointer;
+    }
+    .blind-btn.active {
+      background: rgba(59, 130, 246, 0.25);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    /* 底池儀表板 */
+    .status-card {
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .street-badge {
+      background: var(--primary);
+      color: #fff;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 800;
+      display: inline-block;
+      margin-bottom: 4px;
+    }
+    .sub-info { font-size: 12px; color: var(--muted); }
+    .pot-display { text-align: right; }
+    .pot-label { font-size: 12px; color: var(--muted); }
+    .pot-val { font-size: 28px; font-weight: 900; color: var(--warning); font-variant-numeric: tabular-nums; }
+
+    /* 控制工具列 */
+    .toolbar {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .btn-hand {
+      flex: 1.4;
+      background: var(--success);
+      color: #064e3b;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 8px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn-tool {
+      flex: 1;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 6px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+    }
+    .btn-tool.active { background: var(--warning); color: #000; border-color: var(--warning); }
+
+    /* 8人桌雙欄緊湊格狀排版（免滑動一覽無遺） */
+    .seats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .seat-card {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 76px;
+      position: relative;
+      cursor: pointer;
+    }
+    .seat-card.empty { opacity: 0.45; border-style: dashed; }
+    .seat-card.folded { opacity: 0.4; }
+    .seat-card.active-turn {
+      background: var(--card-active);
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.45);
+    }
+    .seat-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .seat-id-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .seat-num {
+      width: 24px; height: 24px;
+      border-radius: 50%;
+      background: #334155;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 13px;
+    }
+    .pos-tag {
+      font-size: 11px; font-weight: 800;
+      padding: 2px 6px; border-radius: 4px;
+      background: #475569; color: #fff;
+    }
+    .pos-tag.btn { background: #f59e0b; color: #000; }
+    .pos-tag.sb { background: #0284c7; }
+    .pos-tag.bb { background: #dc2626; }
+    .seat-status-txt {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .seat-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .bet-label { font-size: 11px; color: var(--muted); }
+    .bet-amount { font-size: 17px; font-weight: 800; color: #93c5fd; font-variant-numeric: tabular-nums; }
+    .allin-tag {
+      font-size: 11px;
+      font-weight: 800;
+      color: #c4b5fd;
+      background: rgba(124, 58, 237, 0.25);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    /* 底部單手操作塢 */
+    .action-dock {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: rgba(15, 23, 42, 0.98);
+      border-top: 1px solid var(--border);
+      padding: 10px 12px calc(14px + env(safe-area-inset-bottom)) 12px;
+      z-index: 100;
+    }
+    .dock-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      margin-bottom: 8px;
+      color: #cbd5e1;
+      font-weight: 700;
+    }
+    .action-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .act-btn {
+      border: none;
+      border-radius: 10px;
+      padding: 12px 4px;
+      font-size: 14px;
+      font-weight: 800;
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+    }
+    .act-btn span.sub { font-size: 11px; font-weight: 600; opacity: 0.9; }
+    .act-fold { background: #475569; }
+    .act-call { background: #2563eb; }
+    .act-raise { background: #d97706; }
+    .act-pot { background: #dc2626; }
+    .act-short { background: #7c3aed; grid-column: span 4; padding: 9px; margin-top: 6px; }
+
+    /* 彈窗 */
+    .modal-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.82);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 200;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal-sheet {
+      background: var(--card);
+      width: 100%;
+      max-width: 500px;
+      border-radius: 20px 20px 0 0;
+      padding: 18px 16px calc(24px + env(safe-area-inset-bottom)) 16px;
+      max-height: 88vh;
+      overflow-y: auto;
+    }
+    .modal-title { font-size: 18px; font-weight: 800; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .num-input {
+      width: 100%;
+      background: var(--bg);
+      border: 1.5px solid var(--primary);
+      color: #fff;
+      font-size: 24px;
+      font-weight: 800;
+      padding: 12px;
+      border-radius: 12px;
+      text-align: center;
+      margin-bottom: 10px;
+    }
+    .quick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+    .pot-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .pot-box-title { font-weight: 800; color: var(--warning); margin-bottom: 8px; display: flex; justify-content: space-between; }
+    .chop-group { margin-bottom: 8px; }
+    .chop-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 700; }
+    .chip-selects { display: flex; flex-wrap: wrap; gap: 6px; }
+    .seat-chip {
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: #334155;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1.5px solid transparent;
+    }
+    .seat-chip.sel-hi { background: rgba(239, 68, 68, 0.25); border-color: #ef4444; color: #fca5a5; }
+    .seat-chip.sel-lo { background: rgba(16, 185, 129, 0.25); border-color: #10b981; color: #6ee7b7; }
+    .btn-confirm {
+      width: 100%;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="title">⚡ Big O 極速底池計算器</div>
+    <div class="header-actions">
+      <button class="btn-sm" id="btnUndo" onclick="undo()" disabled>↩️ 復原</button>
+      <button class="btn-sm danger" onclick="resetAll()">重置</button>
+    </div>
+  </div>
+
+  <!-- 三階段盲注 -->
+  <div class="blinds-bar">
+    <button class="blind-btn active" id="bl-0" onclick="setBlind(0)">Lv1: 100/200</button>
+    <button class="blind-btn" id="bl-1" onclick="setBlind(1)">Lv2: 200/300</button>
+    <button class="blind-btn" id="bl-2" onclick="setBlind(2)">Lv3: 200/400</button>
+  </div>
+
+  <!-- 底池儀表板 -->
+  <div class="status-card">
+    <div>
+      <div class="street-badge" id="streetLabel">待機中</div>
+      <div class="sub-info" id="subInfo">純底池計算模式｜無50面額</div>
+    </div>
+    <div class="pot-display">
+      <div class="pot-label">當前總底池 (POT)</div>
+      <div class="pot-val" id="totalPotDisplay">0</div>
+    </div>
+  </div>
+
+  <!-- 工具列 -->
+  <div class="toolbar">
+    <button class="btn-hand" id="btnMainFlow" onclick="handleMainFlow()">▶️ 開始新的一手</button>
+    <button class="btn-tool" id="btnDrawBtn" onclick="drawRandomBtn()">🎲 抽 BTN</button>
+    <button class="btn-tool" id="btnSeatEdit" onclick="toggleSeatEdit()">🪑 入座/設BTN</button>
+  </div>
+
+  <!-- 8人桌雙欄格狀座位 -->
+  <div class="seats-grid" id="seatsGrid"></div>
+
+  <!-- 底部單手操作塢 -->
+  <div class="action-dock" id="actionDock" style="display:none;">
+    <div class="dock-header">
+      <span id="turnPrompt">輪到 1號位 行動</span>
+      <span id="maxPotPrompt">最大 Pot: 700</span>
+    </div>
+    <div class="action-grid" id="actionButtons"></div>
+  </div>
+
+  <!-- 自訂加注彈窗 -->
+  <div class="modal-backdrop" id="raiseModal">
+    <div class="modal-sheet">
+      <div class="modal-title">
+        <span>加注總額 (最小單位 100)</span>
+        <span style="color:var(--muted); cursor:pointer;" onclick="closeModal('raiseModal')">✕</span>
+      </div>
+      <div style="font-size:13px; color:var(--muted); margin-bottom:8px;" id="raiseRangeHint"></div>
+      <input type="number" step="100" class="num-input" id="raiseInput" />
+      <div class="quick-grid" id="quickRaises"></div>
+      <button class="btn-confirm" onclick="confirmCustomRaise()">確認加注</button>
+    </div>
+  </div>
+
+  <!-- 短碼全下（不足跟注或不足滿池時才用） -->
+  <div class="modal-backdrop" id="shortAllInModal">
+    <div class="modal-sheet">
+      <div class="modal-title">
+        <span>⚡ 短碼全下本輪總投入額</span>
+        <span style="color:var(--muted); cursor:pointer;" onclick="closeModal('shortAllInModal')">✕</span>
+      </div>
+      <div style="font-size:13px; color:var(--muted); margin-bottom:8px;" id="shortAllInHint"></div>
+      <input type="number" step="100" class="num-input" id="shortAllInInput" />
+      <button class="btn-confirm" style="background:#7c3aed;" onclick="confirmShortAllIn()">確認短碼 All-in（自動切邊池）</button>
+    </div>
+  </div>
+
+  <!-- 攤牌分池結算彈窗 -->
+  <div class="modal-backdrop" id="showdownModal">
+    <div class="modal-sheet">
+      <div class="modal-title">
+        <span>🏆 攤牌分池試算 (支援多人 Chop)</span>
+        <span style="color:var(--muted); cursor:pointer;" onclick="closeModal('showdownModal')">✕</span>
+      </div>
+      <div id="potsContainer"></div>
+      <div id="payoutSummary" style="margin-top:10px;"></div>
+      <button class="btn-confirm" style="background:var(--success); color:#064e3b;" onclick="finishShowdown()">結算完成，準備下一手</button>
+    </div>
+  </div>
+
+<script>
+const STORAGE_KEY = 'bigo_fast_pot_v1';
+const BLINDS = [
+  { sb: 100, bb: 200 },
+  { sb: 200, bb: 300 },
+  { sb: 200, bb: 400 }
+];
+const STREETS = ['待機中', '翻前 Preflop', '翻牌 Flop', '轉牌 Turn', '河牌 River', '攤牌結算'];
+
+let state = {
+  blindIdx: 0,
+  btnSeat: 8,
+  seatEditMode: false,
+  street: 0,
+  potCollected: 0,
+  currentBet: 0,
+  lastRaiseSize: 0,
+  turnSeat: null,
+  seats: []
+};
+
+let historyStack = [];
+let showdownPots = [];
+
+function initDefaultSeats() {
+  const occupied = [1, 3, 4, 6, 8];
+  state.seats = Array.from({ length: 8 }, (_, i) => {
+    const id = i + 1;
+    return {
+      id,
+      occupied: occupied.includes(id),
+      inHand: false,
+      folded: false,
+      allIn: false,
+      streetBet: 0,
+      totalCommitted: 0,
+      acted: false,
+      posLabel: ''
+    };
+  });
+}
+
+function saveState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) { state = JSON.parse(raw); return; }
+  } catch (e) {}
+  initDefaultSeats();
+}
+
+function pushHistory() {
+  historyStack.push(JSON.stringify(state));
+  if (historyStack.length > 30) historyStack.shift();
+  document.getElementById('btnUndo').disabled = false;
+}
+
+function undo() {
+  if (historyStack.length === 0) return;
+  state = JSON.parse(historyStack.pop());
+  document.getElementById('btnUndo').disabled = historyStack.length === 0;
+  saveState();
+  render();
+}
+
+function resetAll() {
+  if (!confirm('確定要重置座位與當前牌局嗎？')) return;
+  historyStack = [];
+  document.getElementById('btnUndo').disabled = true;
+  localStorage.removeItem(STORAGE_KEY);
+  state.blindIdx = 0;
+  state.btnSeat = 8;
+  state.street = 0;
+  state.potCollected = 0;
+  state.currentBet = 0;
+  state.turnSeat = null;
+  initDefaultSeats();
+  saveState();
+  render();
+}
+
+function setBlind(idx) {
+  pushHistory();
+  state.blindIdx = idx;
+  saveState();
+  render();
+}
+
+// 隨機抽一位在座玩家當 BTN
+function drawRandomBtn() {
+  if (state.street !== 0) {
+    alert('牌局進行中無法重抽 BTN，請先結束本手！');
+    return;
+  }
+  const occ = state.seats.filter(s => s.occupied);
+  if (occ.length < 2) {
+    alert('至少需要 2 位玩家入座才能抽 BTN！');
+    return;
+  }
+  pushHistory();
+  const picked = occ[Math.floor(Math.random() * occ.length)];
+  state.btnSeat = picked.id;
+  saveState();
+  render();
+  alert(`🎲 抽籤結果：由 【${picked.id} 號位】 擔任本局按鈕位 (BTN)！`);
+}
+
+function toggleSeatEdit() {
+  if (state.street !== 0) {
+    alert('請先結束當前這手牌，再調整座位！');
+    return;
+  }
+  state.seatEditMode = !state.seatEditMode;
+  render();
+}
+
+function handleSeatClick(id) {
+  if (state.street !== 0) return;
+  const s = state.seats.find(x => x.id === id);
+  if (state.seatEditMode) {
+    pushHistory();
+    s.occupied = !s.occupied;
+    if (s.occupied && !state.seats.some(x => x.occupied && x.id === state.btnSeat)) {
+      state.btnSeat = s.id;
+    }
+    saveState();
+    render();
+  } else if (s.occupied) {
+    // 待機模式下直接點擊在座玩家，可快速指定為本局 BTN
+    pushHistory();
+    state.btnSeat = s.id;
+    saveState();
+    render();
+  }
+}
+
+function getOccupiedSeatsOrdered(startAfterId) {
+  const occ = state.seats.filter(s => s.occupied);
+  if (occ.length === 0) return [];
+  const sorted = [...occ].sort((a, b) => a.id - b.id);
+  const idx = sorted.findIndex(s => s.id > startAfterId);
+  if (idx === -1) return sorted;
+  return [...sorted.slice(idx), ...sorted.slice(0, idx)];
+}
+
+function startNewHand(autoAdvanceBtn = false) {
+  const occ = state.seats.filter(s => s.occupied);
+  if (occ.length < 2) {
+    alert('至少需要 2 位玩家入座才能開局！');
+    return;
+  }
+  pushHistory();
+  state.seatEditMode = false;
+  state.street = 1;
+  state.potCollected = 0;
+
+  // 若 current btnSeat 不在座，或需要自動順移到下一位
+  if (!occ.some(s => s.id === state.btnSeat) || autoAdvanceBtn) {
+    const nextBtns = getOccupiedSeatsOrdered(state.btnSeat);
+    state.btnSeat = nextBtns[0].id;
+  }
+
+  const activeOrder = getOccupiedSeatsOrdered(state.btnSeat);
+  const btn = activeOrder.pop();
+  const ordered = [btn, ...activeOrder];
+
+  state.seats.forEach(s => {
+    s.inHand = s.occupied;
+    s.folded = false;
+    s.allIn = false;
+    s.streetBet = 0;
+    s.totalCommitted = 0;
+    s.acted = false;
+    s.posLabel = '';
+  });
+
+  const b = BLINDS[state.blindIdx];
+  let sbSeat, bbSeat, firstActSeat;
+
+  if (ordered.length === 2) {
+    sbSeat = ordered[0];
+    bbSeat = ordered[1];
+    sbSeat.posLabel = 'BTN/SB';
+    bbSeat.posLabel = 'BB';
+    firstActSeat = sbSeat;
+  } else {
+    ordered[0].posLabel = 'BTN';
+    sbSeat = ordered[1];
+    bbSeat = ordered[2];
+    sbSeat.posLabel = 'SB';
+    bbSeat.posLabel = 'BB';
+    if (ordered[3]) ordered[3].posLabel = 'UTG';
+    if (ordered[ordered.length - 1].id !== ordered[0].id && ordered.length > 3) {
+      ordered[ordered.length - 1].posLabel = 'CO';
+    }
+    firstActSeat = ordered[3] || ordered[0];
+  }
+
+  sbSeat.streetBet = b.sb;
+  sbSeat.totalCommitted = b.sb;
+  bbSeat.streetBet = b.bb;
+  bbSeat.totalCommitted = b.bb;
+
+  state.currentBet = b.bb;
+  state.lastRaiseSize = b.bb;
+  state.turnSeat = firstActSeat.id;
+
+  saveState();
+  render();
+}
+
+function getLiveTotalPot() {
+  const streetSum = state.seats.reduce((sum, s) => sum + s.streetBet, 0);
+  return state.potCollected + streetSum;
+}
+
+function calcMaxPotTotal(seat) {
+  const livePot = getLiveTotalPot();
+  const toCall = Math.max(0, state.currentBet - seat.streetBet);
+  const potAfterCall = livePot + toCall;
+  return seat.streetBet + toCall + potAfterCall;
+}
+
+function playerAction(type, customTotal = 0, isShortAllIn = false) {
+  const seat = state.seats.find(s => s.id === state.turnSeat);
+  if (!seat) return;
+  pushHistory();
+
+  if (type === 'fold') {
+    seat.folded = true;
+    seat.acted = true;
+  } else if (type === 'call') {
+    const diff = Math.max(0, state.currentBet - seat.streetBet);
+    seat.streetBet += diff;
+    seat.totalCommitted += diff;
+    seat.acted = true;
+  } else if (type === 'pot') {
+    const maxPot = calcMaxPotTotal(seat);
+    const diff = maxPot - seat.streetBet;
+    if (maxPot > state.currentBet) {
+      state.lastRaiseSize = maxPot - state.currentBet;
+      state.currentBet = maxPot;
+      resetOtherActed(seat.id);
+    }
+    seat.streetBet += diff;
+    seat.totalCommitted += diff;
+    seat.acted = true;
+  } else if (type === 'raise') {
+    const diff = customTotal - seat.streetBet;
+    if (customTotal > state.currentBet) {
+      state.lastRaiseSize = customTotal - state.currentBet;
+      state.currentBet = customTotal;
+      resetOtherActed(seat.id);
+    }
+    seat.streetBet += diff;
+    seat.totalCommitted += diff;
+    seat.acted = true;
+    if (isShortAllIn) seat.allIn = true;
+  }
+
+  advanceTurn();
+  saveState();
+  render();
+}
+
+function resetOtherActed(raiserId) {
+  state.seats.forEach(s => {
+    if (s.id !== raiserId && s.inHand && !s.folded && !s.allIn) {
+      s.acted = false;
+    }
+  });
+}
+
+function advanceTurn() {
+  const contenders = state.seats.filter(s => s.inHand && !s.folded);
+  if (contenders.length === 1) {
+    // 僅剩一家未棄牌，直接結束本手並順移 BTN
+    const nextBtns = getOccupiedSeatsOrdered(state.btnSeat);
+    if (nextBtns.length > 0) state.btnSeat = nextBtns[0].id;
+    endHandCleanup();
+    return;
+  }
+
+  const ordered = getOccupiedSeatsOrdered(state.turnSeat);
+  const nextActor = ordered.find(s => s.inHand && !s.folded && !s.allIn && (!s.acted || s.streetBet < state.currentBet));
+
+  if (nextActor) {
+    state.turnSeat = nextActor.id;
+    return;
+  }
+
+  // 本輪行動結束，收攏籌碼
+  collectStreetBets();
+  if (state.street < 4) {
+    state.street += 1;
+    state.currentBet = 0;
+    state.lastRaiseSize = BLINDS[state.blindIdx].bb;
+    state.seats.forEach(s => { s.acted = false; });
+
+    const activePlayers = state.seats.filter(s => s.inHand && !s.folded && !s.allIn);
+    if (activePlayers.length <= 1) {
+      state.street = 5;
+      state.turnSeat = null;
+      openShowdownModal();
+    } else {
+      const postFlopOrder = getOccupiedSeatsOrdered(state.btnSeat);
+      const firstPost = postFlopOrder.find(s => s.inHand && !s.folded && !s.allIn);
+      state.turnSeat = firstPost ? firstPost.id : null;
+    }
+  } else {
+    state.street = 5;
+    state.turnSeat = null;
+    openShowdownModal();
+  }
+}
+
+function collectStreetBets() {
+  state.seats.forEach(s => {
+    state.potCollected += s.streetBet;
+    s.streetBet = 0;
+  });
+}
+
+function endHandCleanup() {
+  state.street = 0;
+  state.potCollected = 0;
+  state.currentBet = 0;
+  state.turnSeat = null;
+  state.seats.forEach(s => {
+    s.inHand = false;
+    s.folded = false;
+    s.allIn = false;
+    s.streetBet = 0;
+    s.totalCommitted = 0;
+    s.acted = false;
+    s.posLabel = '';
+  });
+}
+
+function handleMainFlow() {
+  if (state.street === 0) {
+    startNewHand(false);
+  } else if (state.street === 5) {
+    openShowdownModal();
+  } else {
+    pushHistory();
+    collectStreetBets();
+    state.street = 5;
+    state.turnSeat = null;
+    openShowdownModal();
+    saveState();
+    render();
+  }
+}
+
+function openRaiseModal() {
+  const seat = state.seats.find(s => s.id === state.turnSeat);
+  if (!seat) return;
+  const maxPot = calcMaxPotTotal(seat);
+  const minRaise = Math.min(state.currentBet + state.lastRaiseSize, maxPot);
+
+  const input = document.getElementById('raiseInput');
+  input.min = minRaise;
+  input.max = maxPot;
+  input.value = minRaise;
+
+  document.getElementById('raiseRangeHint').textContent = `合法加注總額：${minRaise.toLocaleString()} ～ ${maxPot.toLocaleString()}`;
+
+  const qDiv = document.getElementById('quickRaises');
+  qDiv.innerHTML = '';
+  const halfPot = Math.min(maxPot, Math.max(minRaise, Math.round((state.currentBet + getLiveTotalPot() * 0.5) / 100) * 100));
+
+  [
+    { label: `最小 ${minRaise}`, val: minRaise },
+    { label: `半池 ${halfPot}`, val: halfPot },
+    { label: `滿池 ${maxPot}`, val: maxPot }
+  ].forEach(item => {
+    const btn = document.createElement('button');
+    btn.className = 'btn-sm';
+    btn.textContent = item.label;
+    btn.onclick = () => { input.value = item.val; };
+    qDiv.appendChild(btn);
+  });
+
+  document.getElementById('raiseModal').classList.add('show');
+}
+
+function confirmCustomRaise() {
+  const seat = state.seats.find(s => s.id === state.turnSeat);
+  const val = parseInt(document.getElementById('raiseInput').value, 10);
+  const maxPot = calcMaxPotTotal(seat);
+  const minRaise = Math.min(state.currentBet + state.lastRaiseSize, maxPot);
+
+  if (isNaN(val) || val < minRaise || val > maxPot || val % 100 !== 0) {
+    alert(`請輸入 100 的倍數，且介於 ${minRaise} 至 ${maxPot} 之間！`);
+    return;
+  }
+  closeModal('raiseModal');
+  playerAction('raise', val, false);
+}
+
+// 僅當短碼玩家後手不足跟注或不足滿池時使用
+function openShortAllInModal() {
+  const seat = state.seats.find(s => s.id === state.turnSeat);
+  if (!seat) return;
+  const maxPot = calcMaxPotTotal(seat);
+  const minVal = seat.streetBet + 100;
+
+  const input = document.getElementById('shortAllInInput');
+  input.min = minVal;
+  input.max = maxPot;
+  input.value = Math.min(Math.max(minVal, state.currentBet), maxPot);
+
+  document.getElementById('shortAllInHint').textContent = `輸入該短碼玩家「本輪總投入額」（必須 ≤ 最大合法 Pot ${maxPot.toLocaleString()}，且為 100 倍數）`;
+  document.getElementById('shortAllInModal').classList.add('show');
+}
+
+function confirmShortAllIn() {
+  const seat = state.seats.find(s => s.id === state.turnSeat);
+  const val = parseInt(document.getElementById('shortAllInInput').value, 10);
+  const maxPot = calcMaxPotTotal(seat);
+  const minVal = seat.streetBet + 100;
+
+  if (isNaN(val) || val < minVal || val > maxPot || val % 100 !== 0) {
+    alert(`請輸入 100 的倍數，且介於 ${minVal} 至 ${maxPot} 之間！`);
+    return;
+  }
+  closeModal('shortAllInModal');
+  playerAction('raise', val, true);
+}
+
+function buildSidePots() {
+  const contributors = state.seats.filter(s => s.totalCommitted > 0);
+  const levels = [...new Set(contributors.map(s => s.totalCommitted))].sort((a, b) => a - b);
+
+  let prevLevel = 0;
+  const pots = [];
+
+  levels.forEach(lvl => {
+    const diff = lvl - prevLevel;
+    if (diff <= 0) return;
+    let potAmount = 0;
+    const eligibleSeats = [];
+
+    state.seats.forEach(s => {
+      if (s.totalCommitted > prevLevel) {
+        const contrib = Math.min(s.totalCommitted - prevLevel, diff);
+        potAmount += contrib;
+        if (s.inHand && !s.folded && s.totalCommitted >= lvl) {
+          eligibleSeats.push(s.id);
+        }
+      }
+    });
+
+    if (potAmount > 0) {
+      if (eligibleSeats.length === 1) {
+        pots.push({
+          name: '超額退還',
+          amount: potAmount,
+          eligible: eligibleSeats,
+          hiWinners: [eligibleSeats[0]],
+          loWinners: [],
+          isRefund: true
+        });
+      } else {
+        const sideIdx = pots.filter(p => !p.isRefund).length;
+        pots.push({
+          name: sideIdx === 0 ? '主池 (Main Pot)' : `邊池 ${sideIdx} (Side Pot)`,
+          amount: potAmount,
+          eligible: eligibleSeats,
+          hiWinners: [],
+          loWinners: [],
+          isRefund: false
+        });
+      }
+    }
+    prevLevel = lvl;
+  });
+
+  return pots;
+}
+
+function openShowdownModal() {
+  showdownPots = buildSidePots();
+  renderShowdownPots();
+  document.getElementById('showdownModal').classList.add('show');
+}
+
+function toggleWinner(potIdx, type, seatId) {
+  const pot = showdownPots[potIdx];
+  const arr = type === 'hi' ? pot.hiWinners : pot.loWinners;
+  const idx = arr.indexOf(seatId);
+  if (idx === -1) arr.push(seatId);
+  else arr.splice(idx, 1);
+  renderShowdownPots();
+}
+
+function sortWinnersByBtnOrder(winnerIds) {
+  const order = getOccupiedSeatsOrdered(state.btnSeat).map(s => s.id);
+  return [...winnerIds].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+}
+
+function calcSideDistribution(amount, winnerIds, payoutMap) {
+  if (winnerIds.length === 0 || amount <= 0) return;
+  const units = Math.floor(amount / 100);
+  const baseUnits = Math.floor(units / winnerIds.length);
+  let remUnits = units % winnerIds.length;
+
+  const sortedWinners = sortWinnersByBtnOrder(winnerIds);
+  sortedWinners.forEach(id => {
+    const extra = remUnits > 0 ? 1 : 0;
+    if (remUnits > 0) remUnits--;
+    const gain = (baseUnits + extra) * 100;
+    payoutMap[id] = (payoutMap[id] || 0) + gain;
+  });
+}
+
+function renderShowdownPots() {
+  const container = document.getElementById('potsContainer');
+  container.innerHTML = '';
+  const payoutMap = {};
+
+  showdownPots.forEach((pot, pIdx) => {
+    const box = document.createElement('div');
+    box.className = 'pot-box';
+
+    if (pot.isRefund) {
+      payoutMap[pot.eligible[0]] = (payoutMap[pot.eligible[0]] || 0) + pot.amount;
+      box.innerHTML = `<div class="pot-box-title"><span>🔄 超額退還給 ${pot.eligible[0]}號位</span><span>${pot.amount.toLocaleString()}</span></div>`;
+      container.appendChild(box);
+      return;
+    }
+
+    if (pot.hiWinners.length > 0) {
+      if (pot.loWinners.length === 0) {
+        calcSideDistribution(pot.amount, pot.hiWinners, payoutMap);
+      } else {
+        const totalUnits = Math.floor(pot.amount / 100);
+        const loUnits = Math.floor(totalUnits / 2);
+        const hiUnits = totalUnits - loUnits;
+        calcSideDistribution(hiUnits * 100, pot.hiWinners, payoutMap);
+        calcSideDistribution(loUnits * 100, pot.loWinners, payoutMap);
+      }
+    }
+
+    let hiHtml = pot.eligible.map(id => {
+      const sel = pot.hiWinners.includes(id) ? 'sel-hi' : '';
+      return `<div class="seat-chip ${sel}" onclick="toggleWinner(${pIdx}, 'hi', ${id})">${id}號位</div>`;
+    }).join('');
+
+    let loHtml = pot.eligible.map(id => {
+      const sel = pot.loWinners.includes(id) ? 'sel-lo' : '';
+      return `<div class="seat-chip ${sel}" onclick="toggleWinner(${pIdx}, 'lo', ${id})">${id}號位</div>`;
+    }).join('');
+
+    box.innerHTML = `
+      <div class="pot-box-title"><span>${pot.name}</span><span>${pot.amount.toLocaleString()}</span></div>
+      <div class="chop-group">
+        <div class="chop-label">🔴 高牌贏家 (High - 可複選 Chop)</div>
+        <div class="chip-selects">${hiHtml}</div>
+      </div>
+      <div class="chop-group">
+        <div class="chop-label">🟢 低牌贏家 (Low 8-or-Better - 無低牌不選)</div>
+        <div class="chip-selects">${loHtml}</div>
+      </div>
+    `;
+    container.appendChild(box);
+  });
+
+  // 即時顯示各座位應分得籌碼明細
+  const summaryDiv = document.getElementById('payoutSummary');
+  const entries = Object.entries(payoutMap).sort((a, b) => Number(a[0]) - Number(b[0]));
+  if (entries.length > 0) {
+    summaryDiv.innerHTML = `
+      <div class="pot-box" style="border-color:var(--success); background:rgba(16,185,129,0.08);">
+        <div style="font-size:13px; font-weight:800; color:#34d399; margin-bottom:6px;">💰 荷官發籌碼明細（含奇數籌碼順時針判定）</div>
+        ${entries.map(([id, amt]) => `<div style="display:flex; justify-content:space-between; font-size:16px; font-weight:800; padding:3px 0;"><span>${id} 號位 應得：</span><span style="color:var(--warning);">+${amt.toLocaleString()}</span></div>`).join('')}
+      </div>
+    `;
+  } else {
+    summaryDiv.innerHTML = '';
+  }
+}
+
+function finishShowdown() {
+  for (const pot of showdownPots) {
+    if (!pot.isRefund && pot.hiWinners.length === 0) {
+      alert(`「${pot.name}」至少需要選擇一位高牌（High）贏家！`);
+      return;
+    }
+  }
+  pushHistory();
+  // 結束本手並自動將 BTN 順時針移給下一位在座玩家
+  const nextBtns = getOccupiedSeatsOrdered(state.btnSeat);
+  if (nextBtns.length > 0) state.btnSeat = nextBtns[0].id;
+  endHandCleanup();
+  closeModal('showdownModal');
+  saveState();
+  render();
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('show');
+}
+
+function render() {
+  [0, 1, 2].forEach(i => {
+    document.getElementById(`bl-${i}`).classList.toggle('active', state.blindIdx === i);
+  });
+
+  document.getElementById('streetLabel').textContent = STREETS[state.street];
+  document.getElementById('subInfo').textContent = state.street === 0
+    ? (state.seatEditMode ? '點擊座位切換「入座 / 空位」' : '點擊在座號碼可手動指定 BTN')
+    : '純底池計算模式｜無50面額';
+  document.getElementById('totalPotDisplay').textContent = getLiveTotalPot().toLocaleString();
+
+  const btnFlow = document.getElementById('btnMainFlow');
+  if (state.street === 0) {
+    btnFlow.textContent = '▶️ 開始新的一手';
+    btnFlow.style.background = 'var(--success)';
+  } else if (state.street === 5) {
+    btnFlow.textContent = '🏆 打開分池試算';
+    btnFlow.style.background = 'var(--warning)';
+  } else {
+    btnFlow.textContent = '⏭️ 直接分池結算';
+    btnFlow.style.background = '#38bdf8';
+  }
+
+  const btnEdit = document.getElementById('btnSeatEdit');
+  btnEdit.classList.toggle('active', state.seatEditMode);
+  btnEdit.textContent = state.seatEditMode ? '✅ 完成設定' : '🪑 調整入座';
+
+  const grid = document.getElementById('seatsGrid');
+  grid.innerHTML = '';
+
+  state.seats.forEach(s => {
+    const card = document.createElement('div');
+    let cls = 'seat-card';
+    if (!s.occupied) cls += ' empty';
+    if (s.folded) cls += ' folded';
+    if (state.turnSeat === s.id) cls += ' active-turn';
+    card.className = cls;
+    card.onclick = () => handleSeatClick(s.id);
+
+    let posHtml = '';
+    if (s.posLabel) {
+      let pCls = 'pos-tag';
+      if (s.posLabel.includes('BTN')) pCls += ' btn';
+      else if (s.posLabel === 'SB') pCls += ' sb';
+      else if (s.posLabel === 'BB') pCls += ' bb';
+      posHtml = `<span class="${pCls}">${s.posLabel}</span>`;
+    } else if (s.occupied && s.id === state.btnSeat && state.street === 0) {
+      posHtml = `<span class="pos-tag btn">BTN</span>`;
+    }
+
+    let statusText = '';
+    if (!s.occupied) statusText = '空位';
+    else if (s.folded) statusText = '已棄牌';
+    else if (s.allIn) statusText = 'ALL-IN';
+    else if (state.street === 0) statusText = '在座';
+    else statusText = `總投 ${s.totalCommitted.toLocaleString()}`;
+
+    card.innerHTML = `
+      <div class="seat-top">
+        <div class="seat-id-wrap">
+          <div class="seat-num">${s.id}</div>
+          ${posHtml}
+        </div>
+        <div class="seat-status-txt">${statusText}</div>
+      </div>
+      <div class="seat-bottom">
+        <span class="bet-label">${s.occupied ? '本輪下注' : ''}</span>
+        <span class="bet-amount">${s.occupied ? s.streetBet.toLocaleString() : '-'}</span>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+
+  const dock = document.getElementById('actionDock');
+  if (state.street >= 1 && state.street <= 4 && state.turnSeat !== null) {
+    const actor = state.seats.find(s => s.id === state.turnSeat);
+    const maxPot = calcMaxPotTotal(actor);
+    const toCall = Math.max(0, state.currentBet - actor.streetBet);
+
+    dock.style.display = 'block';
+    document.getElementById('turnPrompt').textContent = `輪到 ${actor.id}號位 ${actor.posLabel ? '('+actor.posLabel+')' : ''} 行動`;
+    document.getElementById('maxPotPrompt').textContent = `最大合法 Pot: ${maxPot.toLocaleString()}`;
+
+    const btnGrid = document.getElementById('actionButtons');
+    const callLabel = toCall === 0 ? '過牌 Check' : `跟注 ${toCall.toLocaleString()}`;
+
+    btnGrid.innerHTML = `
+      <button class="act-btn act-fold" onclick="playerAction('fold')">棄牌<span class="sub">Fold</span></button>
+      <button class="act-btn act-call" onclick="playerAction('call')">${toCall === 0 ? '過牌' : '跟注'}<span class="sub">${callLabel}</span></button>
+      <button class="act-btn act-raise" onclick="openRaiseModal()">加注<span class="sub">自訂金額</span></button>
+      <button class="act-btn act-pot" onclick="playerAction('pot')">POT<span class="sub">${maxPot.toLocaleString()}</span></button>
+      <button class="act-btn act-short" onclick="openShortAllInModal()">⚡ 短碼全下（僅限後手不足跟注或滿池時，自動切邊池）</button>
+    `;
+  } else {
+    dock.style.display = 'none';
+  }
+}
+
+loadState();
+render();
+</script>
+</body>
+</html>
