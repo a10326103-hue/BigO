@@ -98,6 +98,9 @@
       display: inline-block;
       margin-bottom: 4px;
     }
+    .street-badge.dead-sb {
+      background: #dc2626;
+    }
     .sub-info { font-size: 12px; color: var(--muted); }
     .pot-display { text-align: right; }
     .pot-label { font-size: 12px; color: var(--muted); }
@@ -106,16 +109,16 @@
     /* 控制工具列 */
     .toolbar {
       display: flex;
-      gap: 6px;
+      gap: 8px;
       margin-bottom: 10px;
     }
     .btn-hand {
-      flex: 1.4;
+      flex: 1.5;
       background: var(--success);
       color: #064e3b;
       border: none;
       border-radius: 10px;
-      padding: 10px 8px;
+      padding: 11px 8px;
       font-size: 14px;
       font-weight: 800;
       cursor: pointer;
@@ -126,7 +129,7 @@
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 10px 6px;
+      padding: 11px 8px;
       font-size: 13px;
       font-weight: 700;
       cursor: pointer;
@@ -134,7 +137,7 @@
     }
     .btn-tool.active { background: var(--warning); color: #000; border-color: var(--warning); }
 
-    /* 8人桌雙欄緊湊格狀排版（免滑動一覽無遺） */
+    /* 8人桌雙欄緊湊格狀排版 */
     .seats-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
@@ -153,6 +156,12 @@
       cursor: pointer;
     }
     .seat-card.empty { opacity: 0.45; border-style: dashed; }
+    .seat-card.dead-btn {
+      opacity: 0.75;
+      border-style: dashed;
+      border-color: #f59e0b;
+      background: rgba(245, 158, 11, 0.08);
+    }
     .seat-card.folded { opacity: 0.4; }
     .seat-card.active-turn {
       background: var(--card-active);
@@ -197,14 +206,6 @@
     }
     .bet-label { font-size: 11px; color: var(--muted); }
     .bet-amount { font-size: 17px; font-weight: 800; color: #93c5fd; font-variant-numeric: tabular-nums; }
-    .allin-tag {
-      font-size: 11px;
-      font-weight: 800;
-      color: #c4b5fd;
-      background: rgba(124, 58, 237, 0.25);
-      padding: 1px 5px;
-      border-radius: 4px;
-    }
 
     /* 底部單手操作塢 */
     .action-dock {
@@ -325,7 +326,7 @@
     <div class="title">⚡ Big O 極速底池計算器</div>
     <div class="header-actions">
       <button class="btn-sm" id="btnUndo" onclick="undo()" disabled>↩️ 復原</button>
-      <button class="btn-sm danger" onclick="resetAll()">重置</button>
+      <button class="btn-sm danger" onclick="resetAll()">清空重設</button>
     </div>
   </div>
 
@@ -340,10 +341,10 @@
   <div class="status-card">
     <div>
       <div class="street-badge" id="streetLabel">待機中</div>
-      <div class="sub-info" id="subInfo">純底池計算模式｜無50面額</div>
+      <div class="sub-info" id="subInfo">點擊入座（首位開啟自動設為 BTN）</div>
     </div>
     <div class="pot-display">
-      <div class="pot-label">當前總底池 (POT)</div>
+      <div class="pot-label">實際總底池 (POT)</div>
       <div class="pot-val" id="totalPotDisplay">0</div>
     </div>
   </div>
@@ -351,8 +352,7 @@
   <!-- 工具列 -->
   <div class="toolbar">
     <button class="btn-hand" id="btnMainFlow" onclick="handleMainFlow()">▶️ 開始新的一手</button>
-    <button class="btn-tool" id="btnDrawBtn" onclick="drawRandomBtn()">🎲 抽 BTN</button>
-    <button class="btn-tool" id="btnSeatEdit" onclick="toggleSeatEdit()">🪑 入座/設BTN</button>
+    <button class="btn-tool" id="btnSeatEdit" onclick="toggleSeatEdit()">🪑 調整入座</button>
   </div>
 
   <!-- 8人桌雙欄格狀座位 -->
@@ -381,7 +381,7 @@
     </div>
   </div>
 
-  <!-- 短碼全下（不足跟注或不足滿池時才用） -->
+  <!-- 短碼全下 -->
   <div class="modal-backdrop" id="shortAllInModal">
     <div class="modal-sheet">
       <div class="modal-title">
@@ -408,7 +408,7 @@
   </div>
 
 <script>
-const STORAGE_KEY = 'bigo_fast_pot_v1';
+const STORAGE_KEY = 'bigo_fast_pot_v4_tda';
 const BLINDS = [
   { sb: 100, bb: 200 },
   { sb: 200, bb: 300 },
@@ -418,8 +418,9 @@ const STREETS = ['待機中', '翻前 Preflop', '翻牌 Flop', '轉牌 Turn', '�
 
 let state = {
   blindIdx: 0,
-  btnSeat: 8,
-  seatEditMode: false,
+  btnSeat: null,
+  deadButton: false,
+  seatEditMode: true,
   street: 0,
   potCollected: 0,
   currentBet: 0,
@@ -431,22 +432,21 @@ let state = {
 let historyStack = [];
 let showdownPots = [];
 
-function initDefaultSeats() {
-  const occupied = [1, 3, 4, 6, 8];
-  state.seats = Array.from({ length: 8 }, (_, i) => {
-    const id = i + 1;
-    return {
-      id,
-      occupied: occupied.includes(id),
-      inHand: false,
-      folded: false,
-      allIn: false,
-      streetBet: 0,
-      totalCommitted: 0,
-      acted: false,
-      posLabel: ''
-    };
-  });
+function initEmptySeats() {
+  state.btnSeat = null;
+  state.deadButton = false;
+  state.seatEditMode = true;
+  state.seats = Array.from({ length: 8 }, (_, i) => ({
+    id: i + 1,
+    occupied: false,
+    inHand: false,
+    folded: false,
+    allIn: false,
+    streetBet: 0,
+    totalCommitted: 0,
+    acted: false,
+    posLabel: ''
+  }));
 }
 
 function saveState() {
@@ -458,7 +458,7 @@ function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) { state = JSON.parse(raw); return; }
   } catch (e) {}
-  initDefaultSeats();
+  initEmptySeats();
 }
 
 function pushHistory() {
@@ -476,17 +476,16 @@ function undo() {
 }
 
 function resetAll() {
-  if (!confirm('確定要重置座位與當前牌局嗎？')) return;
+  if (!confirm('確定要清空所有座位並重新開始嗎？')) return;
   historyStack = [];
   document.getElementById('btnUndo').disabled = true;
   localStorage.removeItem(STORAGE_KEY);
   state.blindIdx = 0;
-  state.btnSeat = 8;
   state.street = 0;
   state.potCollected = 0;
   state.currentBet = 0;
   state.turnSeat = null;
-  initDefaultSeats();
+  initEmptySeats();
   saveState();
   render();
 }
@@ -498,25 +497,6 @@ function setBlind(idx) {
   render();
 }
 
-// 隨機抽一位在座玩家當 BTN
-function drawRandomBtn() {
-  if (state.street !== 0) {
-    alert('牌局進行中無法重抽 BTN，請先結束本手！');
-    return;
-  }
-  const occ = state.seats.filter(s => s.occupied);
-  if (occ.length < 2) {
-    alert('至少需要 2 位玩家入座才能抽 BTN！');
-    return;
-  }
-  pushHistory();
-  const picked = occ[Math.floor(Math.random() * occ.length)];
-  state.btnSeat = picked.id;
-  saveState();
-  render();
-  alert(`🎲 抽籤結果：由 【${picked.id} 號位】 擔任本局按鈕位 (BTN)！`);
-}
-
 function toggleSeatEdit() {
   if (state.street !== 0) {
     alert('請先結束當前這手牌，再調整座位！');
@@ -526,39 +506,56 @@ function toggleSeatEdit() {
   render();
 }
 
+function getOccupiedSeatsAfter(btnId) {
+  const occ = state.seats.filter(s => s.occupied);
+  if (occ.length === 0) return [];
+  const sorted = [...occ].sort((a, b) => a.id - b.id);
+  const idx = sorted.findIndex(s => s.id > btnId);
+  if (idx === -1) return sorted;
+  return [...sorted.slice(idx), ...sorted.slice(0, idx)];
+}
+
 function handleSeatClick(id) {
   if (state.street !== 0) return;
   const s = state.seats.find(x => x.id === id);
+
   if (state.seatEditMode) {
     pushHistory();
+    const hadAnyOccupied = state.seats.some(x => x.occupied);
+    const wasOccupied = s.occupied;
     s.occupied = !s.occupied;
-    if (s.occupied && !state.seats.some(x => x.occupied && x.id === state.btnSeat)) {
-      state.btnSeat = s.id;
+
+    if (s.occupied) {
+      if (!hadAnyOccupied || state.btnSeat === null) {
+        state.btnSeat = s.id;
+        state.deadButton = false;
+      } else if (state.btnSeat === s.id) {
+        state.deadButton = false;
+      }
+    } else if (wasOccupied) {
+      const remaining = state.seats.filter(x => x.occupied);
+      if (remaining.length === 0) {
+        state.btnSeat = null;
+        state.deadButton = false;
+      } else if (state.btnSeat === s.id) {
+        state.deadButton = true;
+      }
     }
     saveState();
     render();
   } else if (s.occupied) {
-    // 待機模式下直接點擊在座玩家，可快速指定為本局 BTN
     pushHistory();
     state.btnSeat = s.id;
+    state.deadButton = false;
     saveState();
     render();
   }
 }
 
-function getOccupiedSeatsOrdered(startAfterId) {
-  const occ = state.seats.filter(s => s.occupied);
-  if (occ.length === 0) return [];
-  const sorted = [...occ].sort((a, b) => a.id - b.id);
-  const idx = sorted.findIndex(s => s.id > startAfterId);
-  if (idx === -1) return sorted;
-  return [...sorted.slice(idx), ...sorted.slice(0, idx)];
-}
-
-function startNewHand(autoAdvanceBtn = false) {
+function startNewHand() {
   const occ = state.seats.filter(s => s.occupied);
   if (occ.length < 2) {
-    alert('至少需要 2 位玩家入座才能開局！');
+    alert('至少需要開啟 2 個座位才能開始發牌！');
     return;
   }
   pushHistory();
@@ -566,15 +563,16 @@ function startNewHand(autoAdvanceBtn = false) {
   state.street = 1;
   state.potCollected = 0;
 
-  // 若 current btnSeat 不在座，或需要自動順移到下一位
-  if (!occ.some(s => s.id === state.btnSeat) || autoAdvanceBtn) {
-    const nextBtns = getOccupiedSeatsOrdered(state.btnSeat);
-    state.btnSeat = nextBtns[0].id;
+  if (state.btnSeat === null) {
+    state.btnSeat = occ[0].id;
+    state.deadButton = false;
   }
 
-  const activeOrder = getOccupiedSeatsOrdered(state.btnSeat);
-  const btn = activeOrder.pop();
-  const ordered = [btn, ...activeOrder];
+  const btnSeatObj = state.seats.find(s => s.id === state.btnSeat);
+  const isBtnAlive = btnSeatObj && btnSeatObj.occupied;
+  if (!isBtnAlive) {
+    state.deadButton = true;
+  }
 
   state.seats.forEach(s => {
     s.inHand = s.occupied;
@@ -587,31 +585,51 @@ function startNewHand(autoAdvanceBtn = false) {
   });
 
   const b = BLINDS[state.blindIdx];
-  let sbSeat, bbSeat, firstActSeat;
+  const afterBtn = getOccupiedSeatsAfter(state.btnSeat);
+  let firstActSeat;
 
-  if (ordered.length === 2) {
-    sbSeat = ordered[0];
-    bbSeat = ordered[1];
-    sbSeat.posLabel = 'BTN/SB';
-    bbSeat.posLabel = 'BB';
-    firstActSeat = sbSeat;
-  } else {
-    ordered[0].posLabel = 'BTN';
-    sbSeat = ordered[1];
-    bbSeat = ordered[2];
-    sbSeat.posLabel = 'SB';
-    bbSeat.posLabel = 'BB';
-    if (ordered[3]) ordered[3].posLabel = 'UTG';
-    if (ordered[ordered.length - 1].id !== ordered[0].id && ordered.length > 3) {
-      ordered[ordered.length - 1].posLabel = 'CO';
+  if (state.deadButton) {
+    const bbSeat = afterBtn[0];
+    bbSeat.posLabel = '獨立BB';
+    bbSeat.streetBet = b.bb;
+    bbSeat.totalCommitted = b.bb;
+
+    if (afterBtn.length === 2) {
+      afterBtn[1].posLabel = 'CO/先叫';
+      firstActSeat = afterBtn[1];
+    } else {
+      if (afterBtn[1]) afterBtn[1].posLabel = 'UTG';
+      if (afterBtn.length > 2) afterBtn[afterBtn.length - 1].posLabel = 'CO';
+      firstActSeat = afterBtn[1];
     }
-    firstActSeat = ordered[3] || ordered[0];
-  }
+  } else {
+    const ordered = [btnSeatObj, ...afterBtn];
+    let sbSeat, bbSeat;
 
-  sbSeat.streetBet = b.sb;
-  sbSeat.totalCommitted = b.sb;
-  bbSeat.streetBet = b.bb;
-  bbSeat.totalCommitted = b.bb;
+    if (ordered.length === 2) {
+      sbSeat = ordered[0];
+      bbSeat = ordered[1];
+      sbSeat.posLabel = 'BTN/SB';
+      bbSeat.posLabel = 'BB';
+      firstActSeat = sbSeat;
+    } else {
+      ordered[0].posLabel = 'BTN';
+      sbSeat = ordered[1];
+      bbSeat = ordered[2];
+      sbSeat.posLabel = 'SB';
+      bbSeat.posLabel = 'BB';
+      if (ordered[3]) ordered[3].posLabel = 'UTG';
+      if (ordered[ordered.length - 1].id !== ordered[0].id && ordered.length > 3) {
+        ordered[ordered.length - 1].posLabel = 'CO';
+      }
+      firstActSeat = ordered[3] || ordered[0];
+    }
+
+    sbSeat.streetBet = b.sb;
+    sbSeat.totalCommitted = b.sb;
+    bbSeat.streetBet = b.bb;
+    bbSeat.totalCommitted = b.bb;
+  }
 
   state.currentBet = b.bb;
   state.lastRaiseSize = b.bb;
@@ -621,15 +639,32 @@ function startNewHand(autoAdvanceBtn = false) {
   render();
 }
 
+function rotateButtonToNextOccupied() {
+  const nextPlayers = getOccupiedSeatsAfter(state.btnSeat);
+  if (nextPlayers.length > 0) {
+    state.btnSeat = nextPlayers[0].id;
+    state.deadButton = false;
+  } else {
+    state.btnSeat = null;
+    state.deadButton = false;
+  }
+}
+
+// 實際底池籌碼總和（用來分池與顯示桌面實際籌碼）
 function getLiveTotalPot() {
   const streetSum = state.seats.reduce((sum, s) => sum + s.streetBet, 0);
   return state.potCollected + streetSum;
 }
 
+// 【TDA Rule 56-B 標準規則】
+// 翻前（Preflop）計算最大 Pot 限注時，即使遇上空小盲（Dead SB / 獨立大盲）或短盲，仍視同完整大小盲已投入（虛擬補上遺失的小盲額度）；
+// 翻牌圈（Flop）及之後則完全依據桌面實際底池計算。
 function calcMaxPotTotal(seat) {
-  const livePot = getLiveTotalPot();
+  const b = BLINDS[state.blindIdx];
+  const virtualDeadSb = (state.street === 1 && state.deadButton) ? b.sb : 0;
+  const effectivePot = getLiveTotalPot() + virtualDeadSb;
   const toCall = Math.max(0, state.currentBet - seat.streetBet);
-  const potAfterCall = livePot + toCall;
+  const potAfterCall = effectivePot + toCall;
   return seat.streetBet + toCall + potAfterCall;
 }
 
@@ -686,14 +721,12 @@ function resetOtherActed(raiserId) {
 function advanceTurn() {
   const contenders = state.seats.filter(s => s.inHand && !s.folded);
   if (contenders.length === 1) {
-    // 僅剩一家未棄牌，直接結束本手並順移 BTN
-    const nextBtns = getOccupiedSeatsOrdered(state.btnSeat);
-    if (nextBtns.length > 0) state.btnSeat = nextBtns[0].id;
+    rotateButtonToNextOccupied();
     endHandCleanup();
     return;
   }
 
-  const ordered = getOccupiedSeatsOrdered(state.turnSeat);
+  const ordered = getOccupiedSeatsAfter(state.turnSeat);
   const nextActor = ordered.find(s => s.inHand && !s.folded && !s.allIn && (!s.acted || s.streetBet < state.currentBet));
 
   if (nextActor) {
@@ -701,7 +734,6 @@ function advanceTurn() {
     return;
   }
 
-  // 本輪行動結束，收攏籌碼
   collectStreetBets();
   if (state.street < 4) {
     state.street += 1;
@@ -715,7 +747,7 @@ function advanceTurn() {
       state.turnSeat = null;
       openShowdownModal();
     } else {
-      const postFlopOrder = getOccupiedSeatsOrdered(state.btnSeat);
+      const postFlopOrder = getOccupiedSeatsAfter(state.btnSeat);
       const firstPost = postFlopOrder.find(s => s.inHand && !s.folded && !s.allIn);
       state.turnSeat = firstPost ? firstPost.id : null;
     }
@@ -751,7 +783,7 @@ function endHandCleanup() {
 
 function handleMainFlow() {
   if (state.street === 0) {
-    startNewHand(false);
+    startNewHand();
   } else if (state.street === 5) {
     openShowdownModal();
   } else {
@@ -776,11 +808,13 @@ function openRaiseModal() {
   input.max = maxPot;
   input.value = minRaise;
 
-  document.getElementById('raiseRangeHint').textContent = `合法加注總額：${minRaise.toLocaleString()} ～ ${maxPot.toLocaleString()}`;
+  document.getElementById('raiseRangeHint').textContent = `合法加注總額（依 TDA 規則計算）：${minRaise.toLocaleString()} ～ ${maxPot.toLocaleString()}`;
 
   const qDiv = document.getElementById('quickRaises');
   qDiv.innerHTML = '';
-  const halfPot = Math.min(maxPot, Math.max(minRaise, Math.round((state.currentBet + getLiveTotalPot() * 0.5) / 100) * 100));
+  const b = BLINDS[state.blindIdx];
+  const virtualDeadSb = (state.street === 1 && state.deadButton) ? b.sb : 0;
+  const halfPot = Math.min(maxPot, Math.max(minRaise, Math.round((state.currentBet + (getLiveTotalPot() + virtualDeadSb) * 0.5) / 100) * 100));
 
   [
     { label: `最小 ${minRaise}`, val: minRaise },
@@ -811,7 +845,6 @@ function confirmCustomRaise() {
   playerAction('raise', val, false);
 }
 
-// 僅當短碼玩家後手不足跟注或不足滿池時使用
 function openShortAllInModal() {
   const seat = state.seats.find(s => s.id === state.turnSeat);
   if (!seat) return;
@@ -908,7 +941,7 @@ function toggleWinner(potIdx, type, seatId) {
 }
 
 function sortWinnersByBtnOrder(winnerIds) {
-  const order = getOccupiedSeatsOrdered(state.btnSeat).map(s => s.id);
+  const order = getOccupiedSeatsAfter(state.btnSeat).map(s => s.id);
   return [...winnerIds].sort((a, b) => order.indexOf(a) - order.indexOf(b));
 }
 
@@ -979,13 +1012,12 @@ function renderShowdownPots() {
     container.appendChild(box);
   });
 
-  // 即時顯示各座位應分得籌碼明細
   const summaryDiv = document.getElementById('payoutSummary');
   const entries = Object.entries(payoutMap).sort((a, b) => Number(a[0]) - Number(b[0]));
   if (entries.length > 0) {
     summaryDiv.innerHTML = `
       <div class="pot-box" style="border-color:var(--success); background:rgba(16,185,129,0.08);">
-        <div style="font-size:13px; font-weight:800; color:#34d399; margin-bottom:6px;">💰 荷官發籌碼明細（含奇數籌碼順時針判定）</div>
+        <div style="font-size:13px; font-weight:800; color:#34d399; margin-bottom:6px;">💰 荷官發籌碼明細（依實際底池發放）</div>
         ${entries.map(([id, amt]) => `<div style="display:flex; justify-content:space-between; font-size:16px; font-weight:800; padding:3px 0;"><span>${id} 號位 應得：</span><span style="color:var(--warning);">+${amt.toLocaleString()}</span></div>`).join('')}
       </div>
     `;
@@ -1002,9 +1034,7 @@ function finishShowdown() {
     }
   }
   pushHistory();
-  // 結束本手並自動將 BTN 順時針移給下一位在座玩家
-  const nextBtns = getOccupiedSeatsOrdered(state.btnSeat);
-  if (nextBtns.length > 0) state.btnSeat = nextBtns[0].id;
+  rotateButtonToNextOccupied();
   endHandCleanup();
   closeModal('showdownModal');
   saveState();
@@ -1020,10 +1050,26 @@ function render() {
     document.getElementById(`bl-${i}`).classList.toggle('active', state.blindIdx === i);
   });
 
-  document.getElementById('streetLabel').textContent = STREETS[state.street];
-  document.getElementById('subInfo').textContent = state.street === 0
-    ? (state.seatEditMode ? '點擊座位切換「入座 / 空位」' : '點擊在座號碼可手動指定 BTN')
-    : '純底池計算模式｜無50面額';
+  const streetEl = document.getElementById('streetLabel');
+  streetEl.textContent = state.deadButton && state.street === 1 ? '翻前 (獨立大盲)' : STREETS[state.street];
+  streetEl.classList.toggle('dead-sb', state.deadButton);
+
+  const hasAny = state.seats.some(s => s.occupied);
+  if (state.street === 0) {
+    if (!hasAny) {
+      document.getElementById('subInfo').textContent = '請點選荷官抽出的第一個位置（自動設為 BTN）';
+    } else if (state.deadButton) {
+      document.getElementById('subInfo').textContent = `⚠️ ${state.btnSeat}號(原SB)出局，下把無小盲，由下家獨立大盲`;
+    } else if (state.seatEditMode) {
+      document.getElementById('subInfo').textContent = '點選座位入座／出局離座（若點掉BTN則下把自動獨立大盲）';
+    } else {
+      document.getElementById('subInfo').textContent = '點在座號碼可改 BTN，或直接按「開始新的一手」';
+    }
+  } else {
+    document.getElementById('subInfo').textContent = state.deadButton
+      ? 'TDA規則：翻前Pot仍計入虛擬小盲，分池依實際底池'
+      : 'TDA底池限注模式｜無50面額';
+  }
   document.getElementById('totalPotDisplay').textContent = getLiveTotalPot().toLocaleString();
 
   const btnFlow = document.getElementById('btnMainFlow');
@@ -1040,15 +1086,17 @@ function render() {
 
   const btnEdit = document.getElementById('btnSeatEdit');
   btnEdit.classList.toggle('active', state.seatEditMode);
-  btnEdit.textContent = state.seatEditMode ? '✅ 完成設定' : '🪑 調整入座';
+  btnEdit.textContent = state.seatEditMode ? '✅ 完成入座' : '🪑 調整入座/出局';
 
   const grid = document.getElementById('seatsGrid');
   grid.innerHTML = '';
 
   state.seats.forEach(s => {
     const card = document.createElement('div');
+    const isDeadBtnSeat = !s.occupied && state.deadButton && state.btnSeat === s.id;
     let cls = 'seat-card';
-    if (!s.occupied) cls += ' empty';
+    if (isDeadBtnSeat) cls += ' dead-btn';
+    else if (!s.occupied) cls += ' empty';
     if (s.folded) cls += ' folded';
     if (state.turnSeat === s.id) cls += ' active-turn';
     card.className = cls;
@@ -1059,14 +1107,17 @@ function render() {
       let pCls = 'pos-tag';
       if (s.posLabel.includes('BTN')) pCls += ' btn';
       else if (s.posLabel === 'SB') pCls += ' sb';
-      else if (s.posLabel === 'BB') pCls += ' bb';
+      else if (s.posLabel.includes('BB')) pCls += ' bb';
       posHtml = `<span class="${pCls}">${s.posLabel}</span>`;
+    } else if (isDeadBtnSeat) {
+      posHtml = `<span class="pos-tag btn">空BTN</span>`;
     } else if (s.occupied && s.id === state.btnSeat && state.street === 0) {
       posHtml = `<span class="pos-tag btn">BTN</span>`;
     }
 
     let statusText = '';
-    if (!s.occupied) statusText = '空位';
+    if (isDeadBtnSeat) statusText = '出局(無小盲)';
+    else if (!s.occupied) statusText = '點擊入座';
     else if (s.folded) statusText = '已棄牌';
     else if (s.allIn) statusText = 'ALL-IN';
     else if (state.street === 0) statusText = '在座';
